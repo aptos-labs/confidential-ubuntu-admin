@@ -1,0 +1,31 @@
+#!/bin/bash
+# Mount the system state kept on the unlocked volume over the image, before systemd starts.
+set -euo pipefail
+
+disk=/mnt/disk
+state=$disk/system
+install -d -m 0755 "$state" "$disk/workspace"
+[[ -s $state/machine-id ]] || systemd-id128 new > "$state/machine-id"
+[[ -d $state/home ]] || cp -a /home "$state/home"
+[[ -d $state/root ]] || cp -a /root "$state/root"
+# Keyed by the image's package set, so a rebuilt image starts from a clean layer.
+overlay=$state/overlay/$(sha256sum /var/lib/dpkg/status | cut -c1-16)
+mount --make-rprivate /
+for dir in usr etc var opt; do
+    install -d "$overlay/$dir/upper" "$overlay/$dir/work" /run/overlay
+    mount -t overlay overlay -o "lowerdir=/$dir,upperdir=$overlay/$dir/upper,workdir=$overlay/$dir/work" /run/overlay
+    # Runtime mounts such as resolv.conf and GPU libraries live under these directories.
+    while IFS= read -r target; do
+        printf -v target %b "$target"
+        mount --rbind "$target" "/run/overlay${target#/"$dir"}"
+    done < <(findmnt -rn -o TARGET | grep "^/$dir/")
+    mount --move /run/overlay "/$dir"
+done
+cp "$state/machine-id" /etc/machine-id
+mount --bind "$state/home" /home
+mount --bind "$state/root" /root
+mount --bind "$disk/workspace" /workspace
+# The container rootfs lives in memory, so large builds in /tmp would exhaust it.
+rm -rf "$state/tmp"
+install -d -m 1777 "$state/tmp"
+mount --bind "$state/tmp" /tmp

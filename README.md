@@ -1,13 +1,14 @@
 # Confidential Ubuntu admin container
 
-A digest-pinned Ubuntu image that gives operators SSH access to a confidential CVM and a helper for unlocking runtime-unlock encrypted volumes.
+A digest-pinned Ubuntu image that gives operators SSH access to a confidential CVM and a helper for unlocking runtime-unlock encrypted volumes. With an encrypted volume named `workspace` mounted at `/mnt/disk`, it runs as a persistent Ubuntu system under systemd.
 
 It contains:
 
-- `openssh-server` with key-only root login
+- `openssh-server` with key-only root login, `sudo`, and systemd
 - `python3`
 - `volume-manager`, which lists volumes waiting for a key (`list`) and sends the volume key to `/run/tinfoil/volumes/<name>/control.sock` (`unlock`, which initializes a blank volume first)
-- `entrypoint.sh`, which installs the login keys from `SSH_AUTHORIZED_KEYS` and starts sshd
+- `entrypoint.sh`, which installs the login keys from `SSH_AUTHORIZED_KEYS`, serves SSH until the volume is unlocked, and then starts systemd
+- `system-prepare`, which mounts the system state kept on the volume
 
 ## Build
 
@@ -71,3 +72,36 @@ ssh -p 2222 root@127.0.0.1 'volume-manager unlock workspace' < volume.key
 ```
 
 The key is any bytes, at least 16 long. A blank volume is initialized on first use and an existing one is unlocked, as the guest does for `key-secret` volumes at boot, and the command says which happened. Formatting a large volume can take minutes. Unlock again after every enclave boot. Keep the key: the data cannot be recovered without it.
+
+## Persistent system
+
+The CVM keeps container filesystems in memory, so installed packages and edits are lost when the CVM restarts. When the `workspace` volume is mounted at `/mnt/disk`, the container keeps them on the volume:
+
+1. Until the volume is unlocked, sshd serves only `volume-manager`. Unlock as above, then reconnect.
+2. `/usr`, `/etc`, `/var`, and `/opt` become overlays whose writable layers live in `/mnt/disk/system/overlay/<image>`. `/root`, `/home`, and `/tmp` come from `/mnt/disk/system`, and `/workspace` from `/mnt/disk/workspace`. `/run` stays in memory.
+3. systemd starts as PID 1, so `apt`, `systemctl enable`, `useradd`, and `reboot` work as on a VM. `reboot` restarts the container without unlocking again.
+
+The host key and login keys come from the spec on every boot and are never kept on the volume. Users' own `authorized_keys` files are ignored.
+
+```yaml
+runtime:
+  volumes:
+    - name: workspace
+      size: 64GiB
+      exec: true
+  containers:
+    - name: ubuntu-admin
+      image: ghcr.io/aptos-labs/confidential-ubuntu-admin@sha256:<digest>
+      cvm_admin: true
+      restart: always
+      stop_signal: SIGRTMIN+3
+      stop_timeout: 120
+      ports: ["22:22"]
+      env: [SSH_AUTHORIZED_KEYS, ADMIN_RECOVERY]
+      secrets: [SSH_HOST_KEY]
+      persistent_volumes: ["workspace:/mnt/disk"]
+```
+
+The overlay directory is keyed by the image's package list. A new image starts from clean `/usr`, `/etc`, `/var`, and `/opt` layers and leaves the old ones in place; `/root`, `/home`, and `/workspace` carry over. Users and packages added under the old image must be recreated.
+
+Set `ADMIN_RECOVERY` to `1` in `external.env` to boot plain sshd with the volume mounted but nothing overlaid. From there the state under `/mnt/disk/system` can be repaired, or an overlay directory removed to reset it.

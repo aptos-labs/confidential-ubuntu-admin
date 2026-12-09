@@ -21,16 +21,34 @@ To publish to `ghcr.io/aptos-labs/confidential-ubuntu-admin`, run the **Build im
 
 ## Runtime configuration
 
-Set `SSH_AUTHORIZED_KEYS` to the operator public keys. The container refuses to start without it. In the CVM spec, read it from external env (`env: [SSH_AUTHORIZED_KEYS]`) and mount the volume's socket directory as the admin container requires.
+`SSH_AUTHORIZED_KEYS` holds the operator public keys. The container refuses to start without it.
 
-Set `SSH_HOST_KEY` to a base64-encoded ed25519 private key so the host key stays the same across restarts. Generate it once and keep it with the deployment config:
+`SSH_HOST_KEY` is a base64-encoded ed25519 private key that keeps the host key the same across restarts. Generate it once:
 
 ```sh
 ssh-keygen -t ed25519 -N '' -f host_key
 base64 -w0 host_key
 ```
 
-Clients add the public key to `known_hosts` once. Without `SSH_HOST_KEY`, the container generates a new host key on every start, and clients will see a host-key warning after each restart. The key is not attested; it is only as trusted as the channel the operator uses to deliver it.
+In the CVM spec, `env` entries read from `external.env` and `secrets` entries read from `external.secrets`, so the host key belongs under secrets:
+
+```yaml
+runtime:
+  containers:
+    - name: ubuntu-admin
+      image: ghcr.io/aptos-labs/confidential-ubuntu-admin@sha256:<digest>
+      cvm_admin: true
+      ports: ["22:22"]
+      env: [SSH_AUTHORIZED_KEYS]
+      secrets: [SSH_HOST_KEY]
+external:
+  env: {SSH_AUTHORIZED_KEYS: "ssh-ed25519 AAAA..."}
+  secrets: {SSH_HOST_KEY: "<base64 private key>"}
+```
+
+Mount the volume as the admin container requires so `control.sock` is reachable. If the spec sets `keyserver-url`, the guest refuses host-supplied secrets and takes `SSH_HOST_KEY` from the keyserver instead.
+
+Clients add the public key (`host_key.pub`) to `known_hosts` once. Without `SSH_HOST_KEY`, the container generates a new host key on every start, and clients will see a host-key warning after each restart. The key is not attested; the host operator holds it, so it is only as trusted as the operator.
 
 ## Unlocking a volume
 

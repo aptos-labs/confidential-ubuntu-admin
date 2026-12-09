@@ -1,0 +1,23 @@
+#!/usr/bin/env python3
+import socket, sys
+
+if len(sys.argv) != 3 or sys.argv[1] != "unlock":
+    sys.exit("usage: volume-manager unlock VOLUME < key")
+
+path = f"/run/tinfoil/volumes/{sys.argv[2]}/control.sock"
+key = sys.stdin.buffer.read().rstrip(b"\n")
+
+
+def request(op):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as s:
+        s.connect(path)
+        s.send(b"\x02" + op + key)
+        return s.recv(64).decode()
+
+
+# The guest formats only a blank disk and rejects `i` on any other, so a
+# rejection means the volume exists and needs a plain unlock.
+reply = request(b"i")
+if reply == "rejected":
+    reply = request(b"u")
+print(reply)

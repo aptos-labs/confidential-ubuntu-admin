@@ -6,7 +6,7 @@ It contains:
 
 - `openssh-server` with key-only root login
 - `python3`
-- `volume-manager`, which sends the volume key to `/run/tinfoil/volumes/<name>/control.sock` (`unlock`, which initializes a blank volume first)
+- `volume-manager`, which prompts for the volume key and sends it to `/run/tinfoil/volumes/<name>/control.sock` (`unlock`, which initializes a blank volume first)
 - `entrypoint.sh`, which installs the login keys from `SSH_AUTHORIZED_KEYS` and starts sshd
 
 ## Build
@@ -52,10 +52,16 @@ Clients add the public key (`host_key.pub`) to `known_hosts` once. Without `SSH_
 
 ## Unlocking a volume
 
-Pipe the key on stdin so it never appears in argv or on disk:
+Run it from a terminal and it prompts for the key without echoing it:
+
+```sh
+ssh -t -p 2222 root@127.0.0.1 volume-manager unlock workspace
+```
+
+The prompt asks for the key twice, so a typo cannot become the key of a new volume. For scripts, pipe the key on stdin instead, so it never appears in argv or on disk:
 
 ```sh
 ssh -p 2222 root@127.0.0.1 'volume-manager unlock workspace' < volume.key
 ```
 
-A blank volume is initialized on first use and an existing one is unlocked, as the guest does for `key-secret` volumes at boot. Formatting a large volume can take minutes. The reply is `ok`, `rejected`, or `failed`. Unlock again after every enclave boot.
+The key is any bytes, at least 16 long. A blank volume is initialized on first use and an existing one is unlocked, as the guest does for `key-secret` volumes at boot, and the command says which happened. Formatting a large volume can take minutes. Unlock again after every enclave boot. Keep the key: the data cannot be recovered without it.

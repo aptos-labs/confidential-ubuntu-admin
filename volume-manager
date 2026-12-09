@@ -1,23 +1,74 @@
 #!/usr/bin/env python3
-import socket, sys
+import getpass
+import os
+import socket
+import sys
 
-if len(sys.argv) != 3 or sys.argv[1] != "unlock":
-    sys.exit("usage: volume-manager unlock VOLUME < key")
-
-path = f"/run/tinfoil/volumes/{sys.argv[2]}/control.sock"
-key = sys.stdin.buffer.read().rstrip(b"\n")
+VOLUMES = "/run/tinfoil/volumes"
+MIN_KEY_BYTES = 16
 
 
-def request(op):
+def die(message):
+    sys.exit(f"volume-manager: {message}")
+
+
+def pending_volumes():
+    try:
+        return sorted(os.listdir(VOLUMES))
+    except FileNotFoundError:
+        return []
+
+
+def read_key(name):
+    if not sys.stdin.isatty():
+        return sys.stdin.buffer.read().rstrip(b"\n")
+    key = getpass.getpass(f"Key for volume '{name}': ")
+    again = getpass.getpass("Confirm key: ")
+    if key != again:
+        die("the two keys do not match; nothing was changed.")
+    return key.encode()
+
+
+def request(path, op, key):
     with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as s:
         s.connect(path)
         s.send(b"\x02" + op + key)
         return s.recv(64).decode()
 
 
-# The guest formats only a blank disk and rejects `i` on any other, so a
-# rejection means the volume exists and needs a plain unlock.
-reply = request(b"i")
-if reply == "rejected":
-    reply = request(b"u")
-print(reply)
+def unlock(name):
+    path = f"{VOLUMES}/{name}/control.sock"
+    if not os.path.exists(path):
+        found = pending_volumes()
+        hint = f" Volumes waiting for a key: {', '.join(found)}." if found else ""
+        die(f"no volume named '{name}' is waiting for a key; it may already be unlocked.{hint}")
+
+    key = read_key(name)
+    if len(key) < MIN_KEY_BYTES:
+        die(f"the key is {len(key)} bytes; it must be at least {MIN_KEY_BYTES}.")
+
+    # The guest formats only a blank disk and rejects `i` on any other, so a
+    # rejection means the volume already exists and needs a plain unlock.
+    reply = request(path, b"i", key)
+    if reply == "ok":
+        print(f"Volume '{name}' was blank. It is now initialized with this key and unlocked.")
+        print("Keep the key: the data cannot be recovered without it.")
+        return
+    if reply == "rejected":
+        reply = request(path, b"u", key)
+    if reply == "ok":
+        print(f"Volume '{name}' unlocked.")
+    elif reply == "failed":
+        die(f"could not unlock '{name}': the key is wrong, or the volume could not be opened.")
+    else:
+        die(f"the guest refused the request for '{name}' (reply: {reply}).")
+
+
+def main():
+    if len(sys.argv) != 3 or sys.argv[1] != "unlock":
+        sys.exit("usage: volume-manager unlock VOLUME   (prompts for the key, or reads it from stdin)")
+    unlock(sys.argv[2])
+
+
+if __name__ == "__main__":
+    main()

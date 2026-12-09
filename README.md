@@ -23,7 +23,14 @@ To publish to `ghcr.io/aptos-labs/confidential-ubuntu-admin`, run the **Build im
 
 Set `SSH_AUTHORIZED_KEYS` to the operator public keys. The container refuses to start without it. In the CVM spec, read it from external env (`env: [SSH_AUTHORIZED_KEYS]`) and mount the volume's socket directory as the admin container requires.
 
-Host keys are generated at container start, so clients trust the host key on first use.
+Set `SSH_HOST_KEY` to a base64-encoded ed25519 private key so the host key stays the same across restarts. Generate it once and keep it with the deployment config:
+
+```sh
+ssh-keygen -t ed25519 -N '' -f host_key
+base64 -w0 host_key
+```
+
+Clients add the public key to `known_hosts` once. Without `SSH_HOST_KEY`, the container generates a new host key on every start, and clients will see a host-key warning after each restart. The key is not attested; it is only as trusted as the channel the operator uses to deliver it.
 
 ## Unlocking a volume
 

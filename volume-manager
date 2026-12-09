@@ -14,9 +14,10 @@ def die(message):
 
 def pending_volumes():
     try:
-        return sorted(os.listdir(VOLUMES))
+        names = sorted(os.listdir(VOLUMES))
     except FileNotFoundError:
         return []
+    return [n for n in names if os.path.exists(f"{VOLUMES}/{n}/control.sock")]
 
 
 def read_key(name):
@@ -64,10 +65,31 @@ def unlock(name):
         die(f"the guest refused the request for '{name}' (reply: {reply}).")
 
 
+def list_volumes():
+    pending = pending_volumes()
+    if not pending:
+        print("No volume is waiting for a key.")
+        print("Volumes that were already unlocked at boot, or are not set up, do not appear here.")
+        return
+    for name in pending:
+        print(f"{name}  waiting for a key")
+
+
+USAGE = (
+    "usage:\n"
+    "  volume-manager list\n"
+    "  volume-manager unlock VOLUME   (prompts for the key, or reads it from stdin)"
+)
+
+
 def main():
-    if len(sys.argv) != 3 or sys.argv[1] != "unlock":
-        sys.exit("usage: volume-manager unlock VOLUME   (prompts for the key, or reads it from stdin)")
-    unlock(sys.argv[2])
+    args = sys.argv[1:]
+    if args == ["list"]:
+        list_volumes()
+    elif len(args) == 2 and args[0] == "unlock":
+        unlock(args[1])
+    else:
+        sys.exit(USAGE)
 
 
 if __name__ == "__main__":

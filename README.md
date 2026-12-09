@@ -6,7 +6,7 @@ It contains:
 
 - `openssh-server` with key-only root login
 - `python3`
-- `volume-manager`, which prompts for the volume key and sends it to `/run/tinfoil/volumes/<name>/control.sock` (`unlock`, which initializes a blank volume first)
+- `volume-manager`, which lists volumes waiting for a key (`list`) and sends the volume key to `/run/tinfoil/volumes/<name>/control.sock` (`unlock`, which initializes a blank volume first)
 - `entrypoint.sh`, which installs the login keys from `SSH_AUTHORIZED_KEYS` and starts sshd
 
 ## Build
@@ -52,7 +52,13 @@ Clients add the public key (`host_key.pub`) to `known_hosts` once. Without `SSH_
 
 ## Unlocking a volume
 
-Run it from a terminal and it prompts for the key without echoing it:
+To see which volumes are waiting for a key:
+
+```sh
+ssh -p 2222 root@127.0.0.1 volume-manager list
+```
+
+Run unlock from a terminal and it prompts for the key without echoing it:
 
 ```sh
 ssh -t -p 2222 root@127.0.0.1 volume-manager unlock workspace

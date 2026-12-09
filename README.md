@@ -17,6 +17,8 @@ The base image is pinned by digest, which cvmctl requires for production:
 docker build -t confidential-ubuntu-admin .
 ```
 
+To publish to `ghcr.io/aptos-labs/confidential-ubuntu-admin`, run the **Build image** workflow from the Actions tab with a tag. The run summary shows the `@sha256:` digest to pin in the CVM spec. The first push creates a private package; make it public in the package settings so the CVM can pull it.
+
 ## Runtime configuration
 
 Set `SSH_AUTHORIZED_KEYS` to the operator public keys. The container refuses to start without it. In the CVM spec, read it from external env (`env: [SSH_AUTHORIZED_KEYS]`) and mount the volume's socket directory as the admin container requires.

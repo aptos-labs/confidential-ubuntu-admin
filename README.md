@@ -81,7 +81,18 @@ The CVM keeps container filesystems in memory, so installed packages and edits a
 2. `/usr`, `/etc`, `/var`, and `/opt` become overlays whose writable layers live in `/mnt/disk/system/overlay/<image>`. `/root`, `/home`, and `/tmp` come from `/mnt/disk/system`, and `/workspace` from `/mnt/disk/workspace`. `/run` stays in memory.
 3. systemd starts as PID 1, so `apt`, `systemctl enable`, `useradd`, and `reboot` work as on a VM. `reboot` restarts the container without unlocking again.
 
-The host key and login keys come from the spec on every boot and are never kept on the volume. Users' own `authorized_keys` files are ignored.
+Root's login keys come from the spec on every boot: `/root/.ssh/authorized_keys` is rewritten at each start, so the spec stays the authority for root. The host key also comes from the spec on every boot and is never kept on the volume.
+
+Other users log in with their own `~/.ssh/authorized_keys`, which lives under `/home` on the persistent volume and survives restarts. Create the account, then install the key:
+
+```sh
+useradd -m -s /bin/bash alice
+install -d -m 0700 -o alice -g alice /home/alice/.ssh
+printf '%s\n' 'ssh-ed25519 AAAA...' > /home/alice/.ssh/authorized_keys
+chown alice:alice /home/alice/.ssh/authorized_keys && chmod 0600 /home/alice/.ssh/authorized_keys
+```
+
+Accounts have locked passwords, so logins are key-only. New users have no sudo by default. Adding a user to `sudo` gives them root, so grant it only to operators.
 
 ```yaml
 runtime:

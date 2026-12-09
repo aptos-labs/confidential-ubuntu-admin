@@ -11,10 +11,15 @@ if [[ -z ${SSH_AUTHORIZED_KEYS:-} ]]; then
     exit 1
 fi
 
-# Login authority comes from the spec on every boot, never from state kept on the volume.
+# Root's login authority comes from the spec on every boot, never from state kept on the volume.
+install_root_keys() {
+    install -d -m 0700 /root/.ssh
+    printf '%s\n' "$SSH_AUTHORIZED_KEYS" > /root/.ssh/authorized_keys
+    chmod 0600 /root/.ssh/authorized_keys
+}
+install_root_keys
+
 install -d -m 0700 "$credentials"
-printf '%s\n' "$SSH_AUTHORIZED_KEYS" > "$credentials/authorized_keys"
-chmod 0600 "$credentials/authorized_keys"
 if [[ -n ${SSH_HOST_KEY:-} ]]; then
     printf '%s' "$SSH_HOST_KEY" | base64 -d > "$credentials/ssh_host_ed25519_key"
     chmod 0600 "$credentials/ssh_host_ed25519_key"
@@ -49,6 +54,8 @@ done
 findmnt -rn -M "$disk" -t ext4 -O rw > /dev/null || { echo "$disk is not unlocked" >&2; exit 1; }
 
 /usr/local/libexec/system-prepare
+# /root now comes from the volume, which may hold an older key file.
+install_root_keys
 
 # systemd mounts its own /run when none is mounted, which would hide the credentials.
 staged=$(mktemp -d /dev/shm/admin.XXXXXX)

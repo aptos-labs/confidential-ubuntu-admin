@@ -104,4 +104,4 @@ runtime:
 
 The overlay directory is keyed by the image's package list. A new image starts from clean `/usr`, `/etc`, `/var`, and `/opt` layers and leaves the old ones in place; `/root`, `/home`, and `/workspace` carry over. Users and packages added under the old image must be recreated.
 
-Set `ADMIN_RECOVERY` to `1` in `external.env` to boot plain sshd with the volume mounted but nothing overlaid. From there the state under `/mnt/disk/system` can be repaired, or an overlay directory removed to reset it.
+Keep `ADMIN_RECOVERY: "0"` in `external.env` normally, and set it to `"1"` to boot plain sshd with the volume mounted but nothing overlaid. From there the state under `/mnt/disk/system` can be repaired, or an overlay directory removed to reset it.
